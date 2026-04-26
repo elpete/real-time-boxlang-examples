@@ -1,0 +1,88 @@
+class output=false {
+
+	variables.lf = createObject( "java", "java.lang.Character" ).toString( javacast( "char", 10 ) );
+
+	array function buildEvents( required string jobId, numeric steps = 8 ){
+		var safeSteps = int( max( 3, min( 20, int( arguments.steps ) ) ) );
+		var events    = [];
+		var eventId   = 1;
+
+		events.append( {
+			"id"    : eventId++,
+			"event" : "started",
+			"retry" : 3000,
+			"data"  : {
+				"jobId"   : arguments.jobId,
+				"status"  : "started",
+				"percent" : 0,
+				"message" : "Demo import job accepted."
+			}
+		} );
+
+		for ( var step = 1; step <= safeSteps; step++ ) {
+			var percent = int( ( step / safeSteps ) * 100 );
+
+			events.append( {
+				"id"    : eventId++,
+				"event" : "progress",
+				"data"  : {
+					"jobId"   : arguments.jobId,
+					"status"  : "running",
+					"step"    : step,
+					"steps"   : safeSteps,
+					"percent" : percent,
+					"message" : "Processed batch #step# of #safeSteps#."
+				}
+			} );
+
+			if ( step == ceiling( safeSteps / 2 ) ) {
+				events.append( {
+					"id"    : eventId++,
+					"event" : "warning",
+					"data"  : {
+						"jobId"   : arguments.jobId,
+						"status"  : "running",
+						"percent" : percent,
+						"message" : "Demo warning: one row needed a fallback mapping."
+					}
+				} );
+			}
+		}
+
+		events.append( {
+			"id"    : eventId++,
+			"event" : "complete",
+			"data"  : {
+				"jobId"         : arguments.jobId,
+				"status"        : "complete",
+				"percent"       : 100,
+				"processedRows" : int( safeSteps * 1250 ),
+				"message"       : "Demo import job complete."
+			}
+		} );
+
+		return events;
+	}
+
+	string function formatEvent( required struct eventData ){
+		var payload = "";
+
+		if ( ( arguments.eventData.id ?: "" ).len() ) {
+			payload &= "id: " & arguments.eventData.id & variables.lf;
+		}
+
+		if ( ( arguments.eventData.event ?: "" ).len() ) {
+			payload &= "event: " & arguments.eventData.event & variables.lf;
+		}
+
+		if ( ( arguments.eventData.retry ?: "" ).len() ) {
+			payload &= "retry: " & arguments.eventData.retry & variables.lf;
+		}
+
+		payload &= "data: " & JSONSerialize( arguments.eventData.data ?: {} ) & variables.lf;
+		payload &= variables.lf;
+
+		return payload;
+	}
+
+}

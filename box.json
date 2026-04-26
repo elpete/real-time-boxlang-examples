@@ -1,0 +1,39 @@
+{
+    "name":"real-time-boxlang-examples",
+    "version":"1.0.0",
+    "author":"Eric Peterson",
+    "location":"forgeboxStorage",
+    "slug":"real-time-boxlang-examples",
+    "createPackageDirectory":false,
+    "type":"mvc",
+    "language":"boxlang",
+    "keywords":"boxlang",
+    "shortDescription":"ColdBox + BoxLang examples for HTTP Streaming, SSE, and WebSockets.",
+    "ignore":[],
+    "dependencies":{
+        "coldbox":"^8.0.0",
+        "socketbox":"^2.0.12"
+    },
+    "devDependencies":{
+        "testbox":"*",
+        "route-visualizer":"*",
+        "commandbox-boxlang":"*"
+    },
+    "installPathConventions":{
+        "modules":"lib/modules"
+    },
+    "installPaths":{
+        "coldbox":"lib/coldbox/",
+        "testbox":"lib/testbox/",
+        "route-visualizer":"lib/modules/route-visualizer/",
+        "socketbox":"lib/modules/socketbox/"
+    },
+    "scripts":{
+        "check:js":"!node --check public/includes/js/streaming-demo.js && node --check public/includes/js/sse-demo.js && node --check public/includes/js/socket-demo.js",
+        "test":"testbox run"
+    },
+    "testbox":{
+        "runner":"/tests/runner.bxm"
+    },
+    "description":"A presentation-friendly ColdBox + BoxLang demo app for comparing HTTP Streaming, Server-Sent Events, and WebSockets."
+}

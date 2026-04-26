@@ -1,0 +1,281 @@
+/**
+ * Web-accessible SocketBox listener.
+ *
+ * CommandBox upgrades requests at /ws and forwards lifecycle events here.
+ * SocketBox owns the WebSocket transport; this listener keeps a tiny demo
+ * protocol for room joins and room-scoped chat messages.
+ */
+class extends="modules.socketbox.models.WebSocketCore" {
+
+	function configure(){
+		return {
+			"debugMode" : true,
+			"cluster"   : {
+				"enable" : false
+			}
+		};
+	}
+
+	function onConnect( required channel ){
+		ensureChatState();
+
+		sendMessage(
+			channel = arguments.channel,
+			message = JSONSerialize( {
+				"type"      : "connection",
+				"status"    : "connected",
+				"message"   : "SocketBox connection established.",
+				"timestamp" : now()
+			} )
+		);
+	}
+
+	function onClose( required channel ){
+		var member = removeMember( arguments.channel );
+
+		if ( member.keyExists( "room" ) ) {
+			broadcastToRoom(
+				room    = member.room,
+				payload = {
+					"type"        : "chat-presence",
+					"action"      : "left",
+					"room"        : member.room,
+					"displayName" : member.displayName,
+					"message"     : "#member.displayName# left #member.room#.",
+					"timestamp"   : now()
+				}
+			);
+		}
+	}
+
+	function onMessage( required string message, required channel ){
+		var payload = {};
+
+		try {
+			payload = JSONDeserialize( arguments.message );
+		} catch ( any e ) {
+			sendChatError( arguments.channel, "Messages must be JSON." );
+			return;
+		}
+
+		switch ( payload.type ?: "" ) {
+			case "chat-join":
+				handleJoin( arguments.channel, payload );
+				break;
+			case "chat-message":
+				handleChatMessage( arguments.channel, payload );
+				break;
+			default:
+				sendChatError( arguments.channel, "Unknown chat message type." );
+		}
+	}
+
+	private void function handleJoin( required channel, required struct payload ){
+		var room        = cleanRoom( arguments.payload.room ?: "" );
+		var displayName = cleanDisplayName( arguments.payload.displayName ?: "" );
+
+		if ( !room.len() || !displayName.len() ) {
+			sendChatError( arguments.channel, "Choose a display name and room before joining." );
+			return;
+		}
+
+		var member = addMember(
+			channel     = arguments.channel,
+			room        = room,
+			displayName = displayName
+		);
+
+		sendMessage(
+			channel = arguments.channel,
+			message = JSONSerialize( {
+				"type"        : "chat-joined",
+				"room"        : room,
+				"displayName" : displayName,
+				"memberId"    : member.id,
+				"message"     : "Joined #room# as #displayName#.",
+				"timestamp"   : now()
+			} )
+		);
+
+		broadcastToRoom(
+			room    = room,
+			payload = {
+				"type"        : "chat-presence",
+				"action"      : "joined",
+				"room"        : room,
+				"displayName" : displayName,
+				"message"     : "#displayName# joined #room#.",
+				"timestamp"   : now()
+			}
+		);
+	}
+
+	private void function handleChatMessage( required channel, required struct payload ){
+		var member = getMember( arguments.channel );
+		var text   = trim( arguments.payload.message ?: "" );
+
+		if ( !member.keyExists( "room" ) ) {
+			sendChatError( arguments.channel, "Join a room before sending messages." );
+			return;
+		}
+
+		if ( !text.len() ) {
+			sendChatError( arguments.channel, "Enter a message before sending." );
+			return;
+		}
+
+		if ( text.len() > 500 ) {
+			text = left( text, 500 );
+		}
+
+		broadcastToRoom(
+			room    = member.room,
+			payload = {
+				"type"        : "chat-message",
+				"room"        : member.room,
+				"displayName" : member.displayName,
+				"message"     : text,
+				"timestamp"   : now()
+			}
+		);
+	}
+
+	private struct function addMember( required channel, required string room, required string displayName ){
+		ensureChatState();
+
+		var memberId = channelId( arguments.channel );
+		var previous = removeMember( arguments.channel );
+		var member   = {
+			"id"          : memberId,
+			"channel"     : arguments.channel,
+			"room"        : arguments.room,
+			"displayName" : arguments.displayName
+		};
+
+		application.socketChatMembers[ memberId ] = member;
+
+		if ( !application.socketChatRooms.keyExists( arguments.room ) ) {
+			application.socketChatRooms[ arguments.room ] = [];
+		}
+
+		application.socketChatRooms[ arguments.room ].append( memberId );
+
+		if ( previous.keyExists( "room" ) && previous.room != arguments.room ) {
+			broadcastToRoom(
+				room    = previous.room,
+				payload = {
+					"type"        : "chat-presence",
+					"action"      : "left",
+					"room"        : previous.room,
+					"displayName" : previous.displayName,
+					"message"     : "#previous.displayName# left #previous.room#.",
+					"timestamp"   : now()
+				}
+			);
+		}
+
+		return member;
+	}
+
+	private struct function getMember( required channel ){
+		ensureChatState();
+
+		var memberId = channelId( arguments.channel );
+
+		if ( application.socketChatMembers.keyExists( memberId ) ) {
+			return application.socketChatMembers[ memberId ];
+		}
+
+		return {};
+	}
+
+	private struct function removeMember( required channel ){
+		ensureChatState();
+
+		var memberId = channelId( arguments.channel );
+
+		if ( !application.socketChatMembers.keyExists( memberId ) ) {
+			return {};
+		}
+
+		var member = application.socketChatMembers[ memberId ];
+		application.socketChatMembers.delete( memberId );
+
+		if ( application.socketChatRooms.keyExists( member.room ) ) {
+			application.socketChatRooms[ member.room ] = application.socketChatRooms[ member.room ].filter(
+				( id ) => id != memberId
+			);
+
+			if ( !application.socketChatRooms[ member.room ].len() ) {
+				application.socketChatRooms.delete( member.room );
+			}
+		}
+
+		return member;
+	}
+
+	private void function broadcastToRoom( required string room, required struct payload ){
+		ensureChatState();
+
+		if ( !application.socketChatRooms.keyExists( arguments.room ) ) {
+			return;
+		}
+
+		var message = JSONSerialize( arguments.payload );
+
+		for ( var memberId in application.socketChatRooms[ arguments.room ] ) {
+			if ( application.socketChatMembers.keyExists( memberId ) ) {
+				sendMessage(
+					channel = application.socketChatMembers[ memberId ].channel,
+					message = message
+				);
+			}
+		}
+	}
+
+	private void function sendChatError( required channel, required string message ){
+		sendMessage(
+			channel = arguments.channel,
+			message = JSONSerialize( {
+				"type"      : "chat-error",
+				"message"   : arguments.message,
+				"timestamp" : now()
+			} )
+		);
+	}
+
+	private void function ensureChatState(){
+		if ( !application.keyExists( "socketChatMembers" ) ) {
+			application.socketChatMembers = {};
+		}
+
+		if ( !application.keyExists( "socketChatRooms" ) ) {
+			application.socketChatRooms = {};
+		}
+	}
+
+	private string function channelId( required channel ){
+		return "channel-#arguments.channel.hashCode()#";
+	}
+
+	private string function cleanRoom( required string room ){
+		var cleaned = trim( arguments.room );
+
+		if ( cleaned.len() > 40 ) {
+			cleaned = left( cleaned, 40 );
+		}
+
+		return cleaned;
+	}
+
+	private string function cleanDisplayName( required string displayName ){
+		var cleaned = trim( arguments.displayName );
+
+		if ( cleaned.len() > 30 ) {
+			cleaned = left( cleaned, 30 );
+		}
+
+		return cleaned;
+	}
+
+}

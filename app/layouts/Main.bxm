@@ -1,0 +1,29 @@
+<bx:output>
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="description" content="ColdBox and BoxLang real-time communication demos for Into the Box 2026">
+	<base href="#event.getHTMLBaseURL()#" />
+	<link rel="stylesheet" href="includes/css/app.css">
+	<title>#encodeForHTML( prc.pageTitle ?: "Real-Time BoxLang Examples" )#</title>
+</head>
+<body>
+	<header class="site-header">
+		<nav class="site-nav" aria-label="Main navigation">
+			<a class="brand" href="#event.buildLink( "" )#">Real-Time BoxLang</a>
+			<div class="nav-links">
+				<a href="#event.buildLink( "streaming-demo" )#">HTTP Streaming</a>
+				<a href="#event.buildLink( "sse-demo" )#">SSE</a>
+				<a href="#event.buildLink( "socket-demo" )#">WebSockets</a>
+			</div>
+		</nav>
+	</header>
+
+	<main>
+		#view()#
+	</main>
+</body>
+</html>
+</bx:output>

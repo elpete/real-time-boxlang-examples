@@ -1,0 +1,238 @@
+class output=false {
+
+	variables.buffer      = "";
+	variables.current     = {};
+	variables.processed   = 0;
+	variables.eventCounts = {};
+	variables.firstEvent  = {};
+	variables.lastEvent   = {};
+	variables.warnings    = [];
+	variables.progress    = {
+		"status"  : "ready",
+		"percent" : 0
+	};
+	variables.retryMs     = 0;
+	variables.lastEventId = "";
+	variables.startedAt   = getTickCount();
+	variables.lf          = createObject( "java", "java.lang.Character" ).toString( javacast( "char", 10 ) );
+	variables.cr          = createObject( "java", "java.lang.Character" ).toString( javacast( "char", 13 ) );
+
+	function init(){
+		resetFrame();
+		variables.startedAt = getTickCount();
+
+		return this;
+	}
+
+	void function consumeChunk( required string chunk ){
+		variables.buffer &= arguments.chunk;
+
+		var newlineAt = variables.buffer.find( variables.lf );
+
+		while ( newlineAt > 0 ) {
+			var line = newlineAt > 1 ? left( variables.buffer, newlineAt - 1 ) : "";
+
+			variables.buffer = mid( variables.buffer, newlineAt + 1, variables.buffer.len() );
+
+			if ( line.len() && right( line, 1 ) == variables.cr ) {
+				line = left( line, line.len() - 1 );
+			}
+
+			/*
+				SSE parsing is frame based, not record based like the NDJSON example.
+				For raw NDJSON, each newline completes one JSON object. For SSE, chunks
+				contain lines such as "event:", "id:", "retry:", and one or more "data:"
+				lines. A blank line is what completes and dispatches the whole event frame.
+			*/
+			processLine( line );
+
+			newlineAt = variables.buffer.find( variables.lf );
+		}
+	}
+
+	struct function finish(){
+		if ( variables.buffer.len() ) {
+			processLine( variables.buffer );
+			variables.buffer = "";
+		}
+
+		dispatchFrame();
+
+		return {
+			"processed"      : variables.processed,
+			"elapsedMs"      : getTickCount() - variables.startedAt,
+			"eventCounts"    : variables.eventCounts,
+			"progress"       : variables.progress,
+			"warnings"       : variables.warnings,
+			"warningCount"   : variables.warnings.len(),
+			"retryMs"        : variables.retryMs,
+			"lastEventId"    : variables.lastEventId,
+			"firstEvent"     : variables.firstEvent,
+			"lastEvent"      : variables.lastEvent,
+			"complete"       : variables.progress.status == "complete",
+			"remainingBytes" : variables.buffer.len()
+		};
+	}
+
+	numeric function processedCount(){
+		return variables.processed;
+	}
+
+	struct function latestEvent(){
+		return variables.lastEvent;
+	}
+
+	boolean function consumeEvent( required struct sseEvent, string lastEventId = "" ){
+		/*
+			This is the BoxLang-native SSE consumer path. Calling http().sse( true )
+			makes BoxLang parse the SSE wire format for us before onChunk runs.
+			That differs from raw HTTP streaming/NDJSON, where our code receives
+			arbitrary byte/text chunks and must find record boundaries itself.
+		*/
+		var eventName = ( arguments.sseEvent.event ?: "" ).len() ? arguments.sseEvent.event : "message";
+		var dataText  = arguments.sseEvent.data ?: "";
+
+		if ( eventName == "message" && !trim( dataText ).len() && !( arguments.sseEvent.id ?: "" ).len() ) {
+			return false;
+		}
+
+		var data      = parseData( dataText );
+		var frame     = {
+			"event"       : eventName,
+			"id"          : arguments.sseEvent.id ?: "",
+			"retry"       : arguments.sseEvent.retry ?: "",
+			"lastEventId" : arguments.lastEventId,
+			"dataText"    : dataText,
+			"data"        : data
+		};
+
+		recordFrame( frame );
+
+		return true;
+	}
+
+	private void function processLine( required string line ){
+		if ( !arguments.line.len() ) {
+			dispatchFrame();
+			return;
+		}
+
+		if ( left( arguments.line, 1 ) == ":" ) {
+			return;
+		}
+
+		var colonAt = arguments.line.find( ":" );
+		var field   = colonAt > 0 ? left( arguments.line, colonAt - 1 ) : arguments.line;
+		var value   = colonAt > 0 ? mid( arguments.line, colonAt + 1, arguments.line.len() ) : "";
+
+		if ( value.len() && left( value, 1 ) == " " ) {
+			value = mid( value, 2, value.len() );
+		}
+
+		if ( field == "event" ) {
+			variables.current.event = value;
+		} else if ( field == "data" ) {
+			variables.current.dataLines.append( value );
+		} else if ( field == "id" ) {
+			variables.current.id = value;
+		} else if ( field == "retry" && isNumeric( value ) ) {
+			variables.current.retry = int( value );
+		}
+	}
+
+	private void function dispatchFrame(){
+		if (
+			!variables.current.dataLines.len()
+			&& !( variables.current.event ?: "" ).len()
+			&& !( variables.current.id ?: "" ).len()
+			&& !variables.current.keyExists( "retry" )
+		) {
+			resetFrame();
+			return;
+		}
+
+		var eventName = ( variables.current.event ?: "" ).len() ? variables.current.event : "message";
+		var dataText  = joinDataLines();
+		var data      = parseData( dataText );
+		var frame     = {
+			"event"    : eventName,
+			"id"       : variables.current.id ?: "",
+			"retry"    : variables.current.retry ?: "",
+			"dataText" : dataText,
+			"data"     : data
+		};
+
+		recordFrame( frame );
+		resetFrame();
+	}
+
+	private void function recordFrame( required struct frame ){
+		var eventName = arguments.frame.event;
+
+		variables.processed++;
+		variables.eventCounts[ eventName ] = ( variables.eventCounts[ eventName ] ?: 0 ) + 1;
+
+		if ( !variables.firstEvent.len() ) {
+			variables.firstEvent = arguments.frame;
+		}
+
+		if ( ( arguments.frame.id ?: "" ).len() ) {
+			variables.lastEventId = arguments.frame.id;
+		}
+
+		if ( ( arguments.frame.lastEventId ?: "" ).len() ) {
+			variables.lastEventId = arguments.frame.lastEventId;
+		}
+
+		if ( isNumeric( arguments.frame.retry ?: "" ) ) {
+			variables.retryMs = int( arguments.frame.retry );
+		}
+
+		var data = arguments.frame.data;
+
+		if ( isStruct( data ) ) {
+			if ( data.keyExists( "status" ) ) {
+				variables.progress.status = data.status;
+			}
+
+			if ( data.keyExists( "percent" ) ) {
+				variables.progress.percent = data.percent;
+			}
+
+			if ( eventName == "warning" ) {
+				variables.warnings.append( data );
+			}
+		}
+
+		variables.lastEvent = arguments.frame;
+	}
+
+	private string function joinDataLines(){
+		var text = "";
+
+		for ( var i = 1; i <= variables.current.dataLines.len(); i++ ) {
+			if ( i > 1 ) {
+				text &= variables.lf;
+			}
+
+			text &= variables.current.dataLines[ i ];
+		}
+
+		return text;
+	}
+
+	private any function parseData( required string dataText ){
+		try {
+			return JSONDeserialize( arguments.dataText );
+		} catch ( any e ) {
+			return arguments.dataText;
+		}
+	}
+
+	private void function resetFrame(){
+		variables.current = {
+			"dataLines" : []
+		};
+	}
+
+}

@@ -1,0 +1,42 @@
+/**
+ * This is your application router.  From here you can controll all the incoming routes to your application.
+ *
+ * https://coldbox.ortusbooks.com/the-basics/routing
+ */
+class {
+
+	function configure(){
+		/**
+		 * --------------------------------------------------------------------------
+		 * App Routes
+		 * --------------------------------------------------------------------------
+		 * Keep the public routes explicit so the presentation URLs are easy to explain.
+		 */
+
+		route( "/" ).to( "Main.index" );
+		route( "/streaming-demo" ).to( "Demos.streaming" );
+		route( "/sse-demo" ).to( "Demos.sse" );
+		route( "/socket-demo" ).to( "Demos.socket" );
+
+		route( "/healthcheck", function( event, rc, prc ){
+			return "Ok!";
+		} );
+
+		// Keep the starter API route available for quick framework smoke tests.
+		route( "/api/echo", function( event, rc, prc ){
+			return { "error" : false, "data" : "Welcome to my awesome API!" };
+		} );
+
+		route( "/api/audit/export" ).to( "Api.auditExport" ).withVerbs( "GET" );
+		route( "/api/audit/import" ).to( "Api.auditImport" ).withVerbs( "GET" );
+		route( "/api/jobs/:id/events" ).to( "Api.jobEvents" ).withVerbs( "GET" );
+		route( "/api/jobs/:id/consume-events" ).to( "Api.jobConsumeEvents" ).withVerbs( "GET" );
+		route( "/api/socket/notifications/:kind" ).to( "Api.socketNotification" ).withVerbs( "GET" );
+
+		// @app_routes@
+
+		// Conventions-Based Routing
+		route( ":handler/:action?" ).end();
+	}
+
+}

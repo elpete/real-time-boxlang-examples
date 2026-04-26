@@ -1,0 +1,63 @@
+class extends="coldbox.system.EventHandler" {
+
+	function streaming( event, rc, prc ){
+		prc.pageTitle = "HTTP Streaming";
+		prc.demo      = {
+			slug        : "streaming-demo",
+			label       : "HTTP Streaming",
+			summary     : "Stream audit export rows as NDJSON so the browser or a BoxLang client can process data as it arrives.",
+			route       : "/api/audit/export",
+			browserApi  : "fetch() + ReadableStream",
+			boxlangSide : "ColdBox endpoint plus BoxLang HTTP streaming client",
+			useWhen     : "Large exports, log feeds, progressive downloads, or AI token-style responses.",
+			useAnother  : "Use SSE for named one-way events and WebSockets for two-way interaction.",
+			nextSteps   : [
+				"Persist export jobs if users need to resume after disconnects.",
+				"Use a queue when export generation should outlive the request."
+			]
+		};
+
+		event.setView( "demos/streaming" );
+	}
+
+	function sse( event, rc, prc ){
+		prc.pageTitle = "Server-Sent Events";
+		prc.demo      = {
+			slug        : "sse-demo",
+			label       : "Server-Sent Events",
+			summary     : "Send named job events for import progress, warnings, completion, and browser auto-reconnect.",
+			route       : "/api/jobs/:id/events",
+			browserApi  : "EventSource",
+			boxlangSide : "ColdBox SSE producer plus BoxLang SSE consumer",
+			useWhen     : "One-way job progress, notifications, status feeds, and dashboards.",
+			useAnother  : "Use HTTP streaming for bulk data and WebSockets when the browser must send messages back.",
+			nextSteps   : [
+				"Store job state if clients need replay after reconnect.",
+				"Use a queue for real long-running work instead of doing it inside the request."
+			]
+		};
+
+		event.setView( "demos/sse" );
+	}
+
+	function socket( event, rc, prc ){
+		prc.pageTitle = "WebSockets with SocketBox";
+		prc.demo      = {
+			slug        : "socket-demo",
+			label       : "WebSockets with SocketBox",
+			summary     : "Receive one-way SocketBox notifications and exchange room-based chat messages over the same WebSocket endpoint.",
+			route       : "/ws",
+			browserApi  : "WebSocket / SocketBox client",
+			boxlangSide : "SocketBox WebSocketCore listener plus ColdBox notification producer",
+			useWhen     : "Realtime notifications, rooms, presence, collaboration, and interactive systems.",
+			useAnother  : "Use SSE for simple one-way updates and HTTP streaming for large response bodies.",
+			nextSteps   : [
+				"Add persistence or a backing service if the chat history must survive restarts.",
+				"Add authentication before using room membership outside this offline demo."
+			]
+		};
+
+		event.setView( "demos/socket" );
+	}
+
+}

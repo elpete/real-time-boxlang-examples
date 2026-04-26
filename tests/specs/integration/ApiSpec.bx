@@ -1,0 +1,119 @@
+class extends="coldbox.system.testing.BaseTestCase" appMapping="/app" {
+
+	function run(){
+		describe( "API endpoints", () => {
+			beforeEach( currentSpec => {
+				setup();
+			} );
+
+			it( "seeds audit rows and pages them by keyset", () => {
+				var store = getWireBox().getInstance( "AuditLogStore" );
+
+				expect( store.count() ).toBe( 50000 );
+				expect( store.getPageAfter( lastId = 0, limit = 3 ).map( ( row ) => row.id ) ).toBe( [ 1, 2, 3 ] );
+				expect( store.getPageAfter( lastId = 49998, limit = 10 ).map( ( row ) => row.id ) ).toBe( [ 49999, 50000 ] );
+			} );
+
+			it( "handles NDJSON lines split across streaming chunks", () => {
+				var consumer = getWireBox().getInstance( "AuditImportStreamConsumer" ).init( progressEvery = 2 );
+				var lf       = createObject( "java", "java.lang.Character" ).toString( javacast( "char", 10 ) );
+				var rowOne   = JSONSerialize( { "id" : 1, "action" : "login" } );
+				var rowTwo   = JSONSerialize( { "id" : 2, "action" : "export" } );
+
+				consumer.consumeChunk( left( rowOne, 8 ) );
+				consumer.consumeChunk( mid( rowOne, 9, rowOne.len() ) & lf & left( rowTwo, 6 ) );
+				consumer.consumeChunk( mid( rowTwo, 7, rowTwo.len() ) & lf );
+
+				var summary = consumer.finish();
+
+				expect( summary.processed ).toBe( 2 );
+				expect( summary.firstRow.id ).toBe( 1 );
+				expect( summary.lastRow.id ).toBe( 2 );
+				expect( summary.progress.len() ).toBe( 1 );
+			} );
+
+			it( "formats job events as valid Server-Sent Events", () => {
+				var simulator = getWireBox().getInstance( "SseJobSimulator" );
+				var events    = simulator.buildEvents( jobId = "demo-import", steps = 4 );
+				var eventNames = events.map( ( item ) => item.event );
+				var payload   = simulator.formatEvent( events[ 1 ] );
+				var lf        = createObject( "java", "java.lang.Character" ).toString( javacast( "char", 10 ) );
+
+				expect( eventNames ).toInclude( "started" );
+				expect( eventNames ).toInclude( "progress" );
+				expect( eventNames ).toInclude( "warning" );
+				expect( eventNames ).toInclude( "complete" );
+				expect( payload ).toInclude( "id: 1" );
+				expect( payload ).toInclude( "retry: 3000" );
+				expect( payload ).toInclude( "event: started" );
+				expect( payload ).toInclude( "data: " );
+				expect( right( payload, 2 ) ).toBe( lf & lf );
+			} );
+
+			it( "parses SSE frames split across streaming chunks", () => {
+				var consumer = getWireBox().getInstance( "SseStreamConsumer" ).init();
+				var lf       = createObject( "java", "java.lang.Character" ).toString( javacast( "char", 10 ) );
+				var frameOne = "id: 1" & lf
+					& "retry: 3000" & lf
+					& "event: started" & lf
+					& "data: {""status"":""started"",""percent"":0}" & lf & lf;
+				var frameTwo = "id: 2" & lf
+					& "event: progress" & lf
+					& "data: {""status"":""running"",""percent"":50}" & lf & lf;
+				var frameThree = "id: 3" & lf
+					& "event: complete" & lf
+					& "data: {""status"":""complete"",""percent"":100}" & lf & lf;
+
+				consumer.consumeChunk( left( frameOne, 18 ) );
+				consumer.consumeChunk( mid( frameOne, 19, frameOne.len() ) & left( frameTwo, 12 ) );
+				consumer.consumeChunk( mid( frameTwo, 13, frameTwo.len() ) & frameThree );
+
+				var summary = consumer.finish();
+
+				expect( summary.processed ).toBe( 3 );
+				expect( summary.retryMs ).toBe( 3000 );
+				expect( summary.lastEventId ).toBe( "3" );
+				expect( summary.eventCounts.started ).toBe( 1 );
+				expect( summary.eventCounts.progress ).toBe( 1 );
+				expect( summary.eventCounts.complete ).toBe( 1 );
+				expect( summary.progress.status ).toBe( "complete" );
+				expect( summary.progress.percent ).toBe( 100 );
+				expect( summary.complete ).toBeTrue();
+			} );
+
+			it( "tracks BoxLang parsed SSE events", () => {
+				var consumer = getWireBox().getInstance( "SseStreamConsumer" ).init();
+
+				consumer.consumeEvent(
+					{
+						"event" : "started",
+						"id"    : "1",
+						"retry" : 3000,
+						"data"  : "{""status"":""started"",""percent"":0}"
+					},
+					"1"
+				);
+				consumer.consumeEvent(
+					{
+						"event" : "warning",
+						"id"    : "2",
+						"data"  : "{""status"":""running"",""percent"":50,""message"":""Careful now.""}"
+					},
+					"2"
+				);
+
+				var summary = consumer.finish();
+
+				expect( summary.processed ).toBe( 2 );
+				expect( summary.retryMs ).toBe( 3000 );
+				expect( summary.lastEventId ).toBe( "2" );
+				expect( summary.eventCounts.started ).toBe( 1 );
+				expect( summary.eventCounts.warning ).toBe( 1 );
+				expect( summary.warningCount ).toBe( 1 );
+				expect( summary.progress.status ).toBe( "running" );
+				expect( summary.progress.percent ).toBe( 50 );
+			} );
+		} );
+	}
+
+}

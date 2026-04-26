@@ -1,0 +1,103 @@
+<bx:output>
+<section class="hero compact">
+	<p class="eyebrow">Server-Sent Events</p>
+	<h1>#encodeForHTML( prc.demo.label )#</h1>
+	<p class="lede">#encodeForHTML( prc.demo.summary )#</p>
+</section>
+
+<section class="stream-demo sse-demo" data-sse-demo data-endpoint="#event.buildLink( "api/jobs/demo-import/events" )#">
+	<div class="stream-toolbar" aria-label="SSE controls">
+		<label>
+			<span>Job ID</span>
+			<input data-sse-job-id type="text" value="demo-import">
+		</label>
+		<label>
+			<span>Steps</span>
+			<input data-sse-steps type="number" min="3" max="20" step="1" value="8">
+		</label>
+		<label>
+			<span>Delay ms</span>
+			<input data-sse-delay-ms type="number" min="0" max="2000" step="50" value="500">
+		</label>
+		<label class="toggle-field">
+			<input data-sse-reconnect-demo type="checkbox">
+			<span>Reconnect demo</span>
+		</label>
+		<div class="stream-actions">
+			<button type="button" class="button primary" data-sse-start>Start</button>
+			<button type="button" class="button" data-sse-stop disabled>Stop</button>
+			<button type="button" class="button" data-sse-reset>Reset</button>
+		</div>
+	</div>
+
+	<div class="stream-stats sse-stats" aria-label="SSE job state">
+		<div>
+			<span>Status</span>
+			<strong data-sse-status>Ready</strong>
+		</div>
+		<div>
+			<span>Progress</span>
+			<strong data-sse-percent>0%</strong>
+		</div>
+		<div>
+			<span>Connections</span>
+			<strong data-sse-connections>0</strong>
+		</div>
+	</div>
+
+	<div class="sse-progress" aria-label="Job progress">
+		<div class="sse-progress-track">
+			<div class="sse-progress-fill" data-sse-progress-fill></div>
+		</div>
+	</div>
+
+	<div class="sse-output-grid">
+		<div class="stream-output">
+			<div class="stream-output-heading">
+				<h2>Event Log</h2>
+				<code>/api/jobs/:id/events</code>
+			</div>
+			<ol class="stream-row-list sse-event-list" data-sse-events></ol>
+		</div>
+
+		<div class="stream-output sse-side-panel">
+			<div>
+				<h2>Warnings</h2>
+				<ul class="sse-warning-list" data-sse-warnings></ul>
+			</div>
+			<div>
+				<h2>Completion</h2>
+				<p data-sse-completion>Waiting for a job run.</p>
+			</div>
+		</div>
+	</div>
+</section>
+
+<section class="details-grid">
+	<div class="detail-panel">
+		<h2>Browser side</h2>
+		<p>Uses <code>EventSource</code> with named events for job lifecycle updates and native browser reconnect behavior.</p>
+	</div>
+
+	<div class="detail-panel">
+		<h2>When to use it</h2>
+		<p>#encodeForHTML( prc.demo.useWhen )#</p>
+	</div>
+
+	<div class="detail-panel">
+		<h2>Use another tool when</h2>
+		<p>#encodeForHTML( prc.demo.useAnother )#</p>
+	</div>
+
+	<div class="detail-panel">
+		<h2>Production notes</h2>
+		<ul class="checklist">
+			<bx:loop array="#prc.demo.nextSteps#" item="step">
+				<li>#encodeForHTML( step )#</li>
+			</bx:loop>
+		</ul>
+	</div>
+</section>
+
+<script src="includes/js/sse-demo.js"></script>
+</bx:output>

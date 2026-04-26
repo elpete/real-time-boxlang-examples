@@ -1,0 +1,80 @@
+<bx:output>
+<section class="hero compact">
+	<p class="eyebrow">HTTP Streaming</p>
+	<h1>#encodeForHTML( prc.demo.label )#</h1>
+	<p class="lede">#encodeForHTML( prc.demo.summary )#</p>
+</section>
+
+<section class="stream-demo" data-stream-demo data-endpoint="#event.buildLink( "api/audit/export" )#">
+	<div class="stream-toolbar" aria-label="HTTP streaming controls">
+		<label>
+			<span>Rows</span>
+			<input data-stream-max-rows type="number" min="1" max="50000" step="1" value="200">
+		</label>
+		<label>
+			<span>Flush every</span>
+			<input data-stream-flush-every type="number" min="1" max="5000" step="1" value="20">
+		</label>
+		<label>
+			<span>Delay ms</span>
+			<input data-stream-delay-ms type="number" min="0" max="2000" step="50" value="150">
+		</label>
+		<div class="stream-actions">
+			<button type="button" class="button primary" data-stream-start>Start</button>
+			<button type="button" class="button" data-stream-stop disabled>Stop</button>
+			<button type="button" class="button" data-stream-reset>Reset</button>
+		</div>
+	</div>
+
+	<div class="stream-stats" aria-label="Streaming results">
+		<div>
+			<span>Rows received</span>
+			<strong data-stream-count>0</strong>
+		</div>
+		<div>
+			<span>Elapsed</span>
+			<strong data-stream-elapsed>0.0s</strong>
+		</div>
+		<div>
+			<span>Status</span>
+			<strong data-stream-status>Ready</strong>
+		</div>
+	</div>
+
+	<div class="stream-output">
+		<div class="stream-output-heading">
+			<h2>Latest Rows</h2>
+			<code>/api/audit/export</code>
+		</div>
+		<ol class="stream-row-list" data-stream-rows></ol>
+	</div>
+</section>
+
+<section class="details-grid">
+	<div class="detail-panel">
+		<h2>Browser side</h2>
+		<p>Uses <code>fetch()</code>, <code>ReadableStream</code>, <code>TextDecoder</code>, and a line buffer to handle partial NDJSON chunks safely.</p>
+	</div>
+
+	<div class="detail-panel">
+		<h2>When to use it</h2>
+		<p>#encodeForHTML( prc.demo.useWhen )#</p>
+	</div>
+
+	<div class="detail-panel">
+		<h2>Use another tool when</h2>
+		<p>#encodeForHTML( prc.demo.useAnother )#</p>
+	</div>
+
+	<div class="detail-panel">
+		<h2>Production notes</h2>
+		<ul class="checklist">
+			<bx:loop array="#prc.demo.nextSteps#" item="step">
+				<li>#encodeForHTML( step )#</li>
+			</bx:loop>
+		</ul>
+	</div>
+</section>
+
+<script src="includes/js/streaming-demo.js"></script>
+</bx:output>

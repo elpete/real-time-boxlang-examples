@@ -1,0 +1,67 @@
+class extends="modules.socketbox.models.WebSocketCore" {
+
+	function configure(){
+		return {
+			"debugMode" : true,
+			"cluster"   : {
+				"enable" : false
+			}
+		};
+	}
+
+	struct function broadcast( required string kind ){
+		var payload     = buildNotification( arguments.kind );
+		var connections = getAllConnections();
+
+		broadcastMessage(
+			message     = JSONSerialize( payload ),
+			rebroadcast = false
+		);
+
+		return {
+			"sent"            : true,
+			"connectionCount" : connections.len(),
+			"notification"    : payload
+		};
+	}
+
+	array function supportedKinds(){
+		return [ "import-complete", "export-ready", "warning-detected" ];
+	}
+
+	private struct function buildNotification( required string kind ){
+		var normalizedKind = lCase( trim( arguments.kind ) );
+		var templates      = {
+			"import-complete" : {
+				"title"    : "Import Complete",
+				"message"  : "The demo import finished and the audit rows are ready for review.",
+				"severity" : "success"
+			},
+			"export-ready"    : {
+				"title"    : "Export Ready",
+				"message"  : "The audit export is ready for download.",
+				"severity" : "info"
+			},
+			"warning-detected" : {
+				"title"    : "Warning Detected",
+				"message"  : "A demo warning was detected during processing.",
+				"severity" : "warning"
+			}
+		};
+
+		if ( !templates.keyExists( normalizedKind ) ) {
+			throw(
+				type    = "Demo.UnsupportedSocketNotification",
+				message = "Unsupported notification kind: #arguments.kind#"
+			);
+		}
+
+		return templates[ normalizedKind ].append( {
+			"id"        : "notification-#getTickCount()#",
+			"type"      : "notification",
+			"kind"      : normalizedKind,
+			"timestamp" : now()
+		} );
+	}
+
+}

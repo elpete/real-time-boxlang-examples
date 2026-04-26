@@ -1,0 +1,66 @@
+class output=false {
+
+	variables.rowCount = 50000;
+	variables.rows     = [];
+
+	function init(){
+		seedRows();
+
+		return this;
+	}
+
+	numeric function count(){
+		return variables.rowCount;
+	}
+
+	array function getPageAfter( numeric lastId = 0, numeric limit = 500 ){
+		var safeLimit = max( 1, min( 5000, int( arguments.limit ) ) );
+		var startId   = max( 1, int( arguments.lastId ) + 1 );
+		var endId     = min( variables.rowCount, startId + safeLimit - 1 );
+		var page      = [];
+
+		if ( startId > variables.rowCount ) {
+			return page;
+		}
+
+		for ( var id = startId; id <= endId; id++ ) {
+			page.append( variables.rows[ id ] );
+		}
+
+		return page;
+	}
+
+	private void function seedRows(){
+		if ( variables.rows.len() ) {
+			return;
+		}
+
+		var actions    = [ "login", "view", "create", "update", "delete", "export", "approve", "flag" ];
+		var resources  = [ "customer", "invoice", "campaign", "audit-log", "user", "import-job", "report" ];
+		var severities = [ "info", "info", "info", "warning", "error" ];
+		var actors     = [ "ada", "grace", "katherine", "margaret", "dorothy", "mary", "annie", "barbara" ];
+
+		for ( var id = 1; id <= variables.rowCount; id++ ) {
+			var actionIndex   = ( id % actions.len() ) + 1;
+			var resourceIndex = ( id % resources.len() ) + 1;
+			var actorIndex    = ( id % actors.len() ) + 1;
+
+			variables.rows.append( {
+				"id"          : id,
+				"occurredAt"  : formatTimestamp( dateAdd( "s", id * 7, createDateTime( 2026, 1, 1, 8, 0, 0 ) ) ),
+				"actor"       : actors[ actorIndex ],
+				"action"      : actions[ actionIndex ],
+				"resource"    : resources[ resourceIndex ],
+				"resourceId"  : "demo-" & numberFormat( ( id % 1200 ) + 1, "0000" ),
+				"severity"    : severities[ ( id % severities.len() ) + 1 ],
+				"requestId"   : "req-" & numberFormat( id, "000000" ),
+				"description" : "Demo audit row " & id & " for " & resources[ resourceIndex ] & " " & actions[ actionIndex ]
+			} );
+		}
+	}
+
+	private string function formatTimestamp( required date value ){
+		return dateFormat( arguments.value, "yyyy-MM-dd" ) & "T" & timeFormat( arguments.value, "HH:nn:ss" ) & "Z";
+	}
+
+}

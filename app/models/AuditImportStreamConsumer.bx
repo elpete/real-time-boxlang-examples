@@ -1,0 +1,83 @@
+class output=false {
+
+	variables.buffer        = "";
+	variables.processed     = 0;
+	variables.firstRow      = {};
+	variables.lastRow       = {};
+	variables.progressEvery = 1000;
+	variables.progress      = [];
+	variables.startedAt     = getTickCount();
+	variables.lf            = createObject( "java", "java.lang.Character" ).toString( javacast( "char", 10 ) );
+
+	function init( numeric progressEvery = 1000 ){
+		variables.progressEvery = max( 1, int( arguments.progressEvery ) );
+		variables.startedAt     = getTickCount();
+
+		return this;
+	}
+
+	void function consumeChunk( required string chunk ){
+		variables.buffer &= arguments.chunk;
+
+		var newlineAt = variables.buffer.find( variables.lf );
+
+		while ( newlineAt > 0 ) {
+			var line = newlineAt > 1 ? left( variables.buffer, newlineAt - 1 ) : "";
+
+			variables.buffer = mid( variables.buffer, newlineAt + 1, variables.buffer.len() );
+			processLine( line );
+
+			newlineAt = variables.buffer.find( variables.lf );
+		}
+	}
+
+	numeric function processedCount(){
+		return variables.processed;
+	}
+
+	struct function latestRow(){
+		return variables.lastRow;
+	}
+
+	struct function finish(){
+		if ( trim( variables.buffer ).len() ) {
+			processLine( variables.buffer );
+			variables.buffer = "";
+		}
+
+		return {
+			"processed"      : variables.processed,
+			"elapsedMs"      : getTickCount() - variables.startedAt,
+			"firstRow"       : variables.firstRow,
+			"lastRow"        : variables.lastRow,
+			"progress"       : variables.progress,
+			"remainingBytes" : variables.buffer.len()
+		};
+	}
+
+	private void function processLine( required string line ){
+		var cleanedLine = trim( arguments.line );
+
+		if ( !cleanedLine.len() ) {
+			return;
+		}
+
+		var row = JSONDeserialize( cleanedLine );
+
+		if ( !variables.processed ) {
+			variables.firstRow = row;
+		}
+
+		variables.lastRow = row;
+		variables.processed++;
+
+		if ( variables.processed % variables.progressEvery == 0 ) {
+			variables.progress.append( {
+				"processed" : variables.processed,
+				"lastId"    : row.id,
+				"elapsedMs" : getTickCount() - variables.startedAt
+			} );
+		}
+	}
+
+}

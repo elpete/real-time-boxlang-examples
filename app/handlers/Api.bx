@@ -1,0 +1,279 @@
+class output=false extends="coldbox.system.EventHandler" {
+
+	property name="auditLogStore" inject="AuditLogStore";
+	property name="sseJobSimulator" inject="SseJobSimulator";
+	property name="socketNotificationBroadcaster" inject="SocketNotificationBroadcaster";
+
+	function auditExport( event, rc, prc ){
+		var batchSize  = clampNumber( rc.batchSize ?: 500, 1, 5000 );
+		var flushEvery = clampNumber( rc.flushEvery ?: 250, 1, 5000 );
+		var delayMs    = clampNumber( rc.delayMs ?: 0, 0, 2000 );
+		var maxRows    = clampNumber( rc.maxRows ?: auditLogStore.count(), 1, auditLogStore.count() );
+		var lastId     = clampNumber( rc.afterId ?: 0, 0, auditLogStore.count() );
+		var emitted    = 0;
+		var response   = getPageContext().getResponse();
+
+		event.noRender();
+		response.setCharacterEncoding( "utf-8" );
+		response.setContentType( "application/x-ndjson; charset=utf-8" );
+		event.setHTTPHeader( name = "Content-Type", value = "application/x-ndjson; charset=utf-8" );
+		event.setHTTPHeader( name = "Cache-Control", value = "no-cache, no-store, must-revalidate" );
+		event.setHTTPHeader( name = "X-Accel-Buffering", value = "no" );
+		event.setHTTPHeader( name = "X-Audit-Seed-Rows", value = auditLogStore.count() );
+		event.setHTTPHeader( name = "X-Audit-Pagination", value = "keyset" );
+
+		var outputStream = response.getOutputStream();
+
+		while ( emitted < maxRows ) {
+			var page = auditLogStore.getPageAfter( lastId = lastId, limit = min( batchSize, maxRows - emitted ) );
+
+			if ( !page.len() ) {
+				break;
+			}
+
+			for ( var row in page ) {
+				outputStream.write( JSONSerialize( row ).getBytes( "utf-8" ) );
+				outputStream.write( 10 );
+
+				lastId = row.id;
+				emitted++;
+
+				if ( emitted % flushEvery == 0 ) {
+					outputStream.flush();
+
+					if ( delayMs > 0 ) {
+						sleep( delayMs );
+					}
+				}
+			}
+		}
+
+		outputStream.flush();
+		outputStream.close();
+	}
+
+	function auditImport( event, rc, prc ){
+		var maxRows       = clampNumber( rc.maxRows ?: 1000, 1, auditLogStore.count() );
+		var batchSize     = clampNumber( rc.batchSize ?: 500, 1, 5000 );
+		var flushEvery    = clampNumber( rc.flushEvery ?: 100, 1, 5000 );
+		var delayMs       = clampNumber( rc.delayMs ?: 0, 0, 2000 );
+		var progressEvery = clampNumber( rc.progressEvery ?: 1000, 1, auditLogStore.count() );
+		var exportURL     = event.buildLink( "api/audit/export" )
+			& "?maxRows=#maxRows#&batchSize=#batchSize#&flushEvery=#flushEvery#&delayMs=#delayMs#";
+		var consumer = wirebox.getInstance( "AuditImportStreamConsumer" ).init( progressEvery = progressEvery );
+		var started  = getTickCount();
+		var result   = {};
+		var loggedProgress = 0;
+
+		demoLog( "Starting BoxLang HTTP stream import from #exportURL#" );
+
+		result = http( exportURL )
+			.get()
+			.charset( "utf-8" )
+			.onChunk( ( chunkNumber, chunk, httpResult, httpClient, response ) => {
+				consumer.consumeChunk( extractChunkText( chunk ) );
+
+				if ( consumer.processedCount() >= loggedProgress + progressEvery ) {
+					loggedProgress = consumer.processedCount();
+					demoLog( "Processed #consumer.processedCount()# audit rows; latest id #consumer.latestRow().id#." );
+				}
+
+				return true;
+			} )
+			.send();
+
+		if ( consumer.processedCount() < maxRows && ( result.fileContent ?: "" ).len() ) {
+			demoLog( "Completing import from buffered HTTP result content after callback delivered #consumer.processedCount()# rows." );
+
+			consumer = wirebox.getInstance( "AuditImportStreamConsumer" ).init( progressEvery = progressEvery );
+			consumer.consumeChunk( result.fileContent );
+		}
+
+		var summary = consumer.finish();
+
+		summary.elapsedMs      = getTickCount() - started;
+		summary.elapsedSeconds = summary.elapsedMs / 1000;
+		summary.source         = exportURL;
+		summary.httpStatus     = result.statusCode ?: "";
+		summary.progressEvery  = progressEvery;
+
+		demoLog( "Completed BoxLang HTTP stream import: #summary.processed# audit rows in #summary.elapsedMs#ms." );
+
+		return summary;
+	}
+
+	function jobEvents( event, rc, prc ){
+		var jobId     = rc.id ?: "demo-job";
+		var steps     = clampNumber( rc.steps ?: 8, 3, 20 );
+		var delayMs   = clampNumber( rc.delayMs ?: 500, 0, 2000 );
+		var jobEvents = sseJobSimulator.buildEvents( jobId = jobId, steps = steps );
+
+		sseLog( "Starting SSE job stream for #jobId# with #steps# progress steps." );
+
+		event.noRender();
+
+		SSE(
+			callback : ( emitter ) => {
+				for ( var sseEvent in jobEvents ) {
+					if ( emitter.isClosed() ) {
+						sseLog( "Client disconnected from SSE job stream for #jobId#." );
+						break;
+					}
+
+					emitter.send( sseEvent.data, sseEvent.event, sseEvent.id );
+
+					sseLog( "Emitted #sseEvent.event# event for #jobId#." );
+
+					if ( delayMs > 0 && sseEvent.event != "complete" ) {
+						sleep( delayMs );
+					}
+				}
+
+				emitter.close();
+			},
+			retry    : 3000
+		);
+	}
+
+	function jobConsumeEvents( event, rc, prc ){
+		var jobId     = rc.id ?: "demo-job";
+		var steps     = clampNumber( rc.steps ?: 8, 3, 20 );
+		var delayMs   = clampNumber( rc.delayMs ?: 0, 0, 2000 );
+		var eventsURL = event.buildLink( "api/jobs/#jobId#/events" )
+			& "?steps=#steps#&delayMs=#delayMs#";
+		var consumer = wirebox.getInstance( "SseStreamConsumer" ).init();
+		var started  = getTickCount();
+		var result   = {};
+
+		sseConsumerLog( "Starting BoxLang SSE consume from #eventsURL#." );
+
+		result = http( eventsURL )
+			.get()
+			.header( "Accept", "text/event-stream" )
+			.charset( "utf-8" )
+			.sse( true )
+			.onChunk( ( sseEvent, lastEventId, httpResult, httpClient, response ) => {
+				var processedEvent = consumer.consumeEvent( sseEvent, lastEventId );
+
+				if ( processedEvent ) {
+					var latest = consumer.latestEvent();
+					sseConsumerLog( "Processed SSE event #consumer.processedCount()#: #latest.event# id #latest.id#." );
+				}
+
+				return true;
+			} )
+			.send();
+
+		var summary = consumer.finish();
+
+		summary.elapsedMs      = getTickCount() - started;
+		summary.elapsedSeconds = summary.elapsedMs / 1000;
+		summary.source         = eventsURL;
+		summary.httpStatus     = result.statusCode ?: "";
+
+		sseConsumerLog( "Completed BoxLang SSE consume: #summary.processed# events, status #summary.progress.status#, #summary.progress.percent#%." );
+
+		return summary;
+	}
+
+	function socketNotification( event, rc, prc ){
+		var kind = rc.kind ?: "import-complete";
+
+		try {
+			var result = socketNotificationBroadcaster.broadcast( kind );
+
+			socketLog(
+				"Broadcast #result.notification.kind# notification to #result.connectionCount# connection(s)."
+			);
+
+			return result;
+		} catch ( Demo.UnsupportedSocketNotification e ) {
+			event.setHTTPHeader( statusCode = 400, statusText = "Bad Request" );
+
+			return {
+				"sent"           : false,
+				"error"          : e.message,
+				"supportedKinds" : socketNotificationBroadcaster.supportedKinds()
+			};
+		}
+	}
+
+	private numeric function clampNumber( required any value, required numeric minValue, required numeric maxValue ){
+		if ( !isNumeric( arguments.value ) ) {
+			return arguments.minValue;
+		}
+
+		return max( arguments.minValue, min( arguments.maxValue, int( arguments.value ) ) );
+	}
+
+	private string function extractChunkText( required any chunkInfo ){
+		if ( isStruct( arguments.chunkInfo ) && arguments.chunkInfo.keyExists( "chunk" ) ) {
+			return decodeChunk( arguments.chunkInfo.chunk );
+		}
+
+		return decodeChunk( arguments.chunkInfo );
+	}
+
+	private string function decodeChunk( required any chunk ){
+		if ( isArray( arguments.chunk ) ) {
+			if ( arguments.chunk.len() && isNumeric( arguments.chunk[ 1 ] ) ) {
+				return decodeByteValues( arguments.chunk );
+			}
+
+			var text = "";
+
+			for ( var i = 1; i <= arguments.chunk.len(); i++ ) {
+				text &= decodeChunk( arguments.chunk[ i ] );
+			}
+
+			return text;
+		}
+
+		try {
+			if ( arguments.chunk.len() && isNumeric( arguments.chunk[ 1 ] ) ) {
+				return decodeByteValues( arguments.chunk );
+			}
+		} catch ( any e ) {
+			// Fall through to the Java byte[] and string cases below.
+		}
+
+		try {
+			return createObject( "java", "java.lang.String" ).init( arguments.chunk.array(), "utf-8" );
+		} catch ( any e ) {
+			// Fall through to the Java byte[] and string cases below.
+		}
+
+		try {
+			return createObject( "java", "java.lang.String" ).init( arguments.chunk, "utf-8" );
+		} catch ( any e ) {
+			return arguments.chunk & "";
+		}
+	}
+
+	private string function decodeByteValues( required any chunk ){
+		var byteBuffer = createObject( "java", "java.io.ByteArrayOutputStream" ).init();
+
+		for ( var i = 1; i <= arguments.chunk.len(); i++ ) {
+			byteBuffer.write( javacast( "int", arguments.chunk[ i ] ) );
+		}
+
+		return byteBuffer.toString( "utf-8" );
+	}
+
+	private void function demoLog( required string message ){
+		getPageContext().getServletContext().log( "[http-stream-import] " & arguments.message );
+	}
+
+	private void function sseLog( required string message ){
+		getPageContext().getServletContext().log( "[sse-job-events] " & arguments.message );
+	}
+
+	private void function sseConsumerLog( required string message ){
+		getPageContext().getServletContext().log( "[sse-consume-events] " & arguments.message );
+	}
+
+	private void function socketLog( required string message ){
+		getPageContext().getServletContext().log( "[socket-notifications] " & arguments.message );
+	}
+
+}

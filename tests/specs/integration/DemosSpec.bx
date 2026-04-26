@@ -1,0 +1,29 @@
+class extends="coldbox.system.testing.BaseTestCase" appMapping="/app" {
+
+	function run(){
+		describe( "Demo pages", () => {
+			beforeEach( currentSpec => {
+				setup();
+			} );
+
+			it( "renders the HTTP streaming demo", () => {
+				var event = this.get( "demos.streaming" );
+
+				expect( event.getValue( name = "pageTitle", private = true ) ).toBe( "HTTP Streaming" );
+			} );
+
+			it( "renders the SSE demo", () => {
+				var event = this.get( "demos.sse" );
+
+				expect( event.getValue( name = "pageTitle", private = true ) ).toBe( "Server-Sent Events" );
+			} );
+
+			it( "renders the SocketBox demo", () => {
+				var event = this.get( "demos.socket" );
+
+				expect( event.getValue( name = "pageTitle", private = true ) ).toBe( "WebSockets with SocketBox" );
+			} );
+		} );
+	}
+
+}

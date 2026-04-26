@@ -1,0 +1,42 @@
+<bx:output>
+<section class="hero">
+	<p class="eyebrow">Into the Box 2026 demo app</p>
+	<h1>#encodeForHTML( prc.welcomeMessage )#</h1>
+	<p class="lede">
+		A small ColdBox + BoxLang application for teaching when to use HTTP Streaming,
+		Server-Sent Events, and WebSockets with SocketBox.
+	</p>
+</section>
+
+<section class="section">
+	<div class="section-heading">
+		<p class="eyebrow">Scenario</p>
+		<h2>Audit / Import Dashboard</h2>
+	</div>
+	<p>
+		Each demo uses the same dashboard story: export large audit datasets, run long
+		background imports, show progress updates, notify users when jobs complete, and support
+		a live admin chat room.
+	</p>
+</section>
+
+<section class="demo-grid" aria-label="Demo navigation">
+	<a class="demo-card" href="#event.buildLink( "streaming-demo" )#">
+		<span>01</span>
+		<h2>HTTP Streaming</h2>
+		<p>Raw response streaming with NDJSON for large audit exports.</p>
+	</a>
+
+	<a class="demo-card" href="#event.buildLink( "sse-demo" )#">
+		<span>02</span>
+		<h2>Server-Sent Events</h2>
+		<p>Named one-way progress events for long-running import jobs.</p>
+	</a>
+
+	<a class="demo-card" href="#event.buildLink( "socket-demo" )#">
+		<span>03</span>
+		<h2>WebSockets</h2>
+		<p>SocketBox-powered chat and room-style realtime interaction.</p>
+	</a>
+</section>
+</bx:output>

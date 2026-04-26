@@ -1,0 +1,35 @@
+{
+    "name":"real-time-boxlang-examples",
+    "app":{
+        "cfengine":"boxlang@1.12.0+49",
+        "engineConfigFile":"./runtime/boxlang.json"
+    },
+    "jvm":{
+        "heapSize":"512",
+        "javaVersion":"openjdk21_jre_aarch64_mac_hotspot_jdk-21.0.10+7",
+        "args":"-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=8888"
+    },
+    "web":{
+        "webroot":"public",
+        "host":"127.0.0.1",
+        "http":{
+            "port":8080
+        },
+        "websocket":{
+            "enable":true,
+            "uri":"/ws",
+            "listener":"/WebSocket.bx"
+        },
+        "rewrites":{
+            "enable":true
+        },
+        "aliases":{
+            "/coldbox/system/exceptions":"./lib/coldbox/system/exceptions/",
+            "/tests":"./tests/"
+        }
+    },
+    "scripts":{
+        "onServerInitialInstall":"install bx-esapi"
+    },
+    "openbrowser":"false"
+}

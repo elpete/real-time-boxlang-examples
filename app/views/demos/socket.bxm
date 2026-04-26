@@ -1,0 +1,117 @@
+<bx:output>
+<section class="hero compact">
+	<p class="eyebrow">WebSockets with SocketBox</p>
+	<h1>#encodeForHTML( prc.demo.label )#</h1>
+	<p class="lede">#encodeForHTML( prc.demo.summary )#</p>
+</section>
+
+<section class="stream-demo socket-demo" data-socket-demo data-endpoint="/ws" data-notification-endpoint="/api/socket/notifications">
+	<div class="stream-toolbar socket-toolbar" aria-label="SocketBox controls">
+		<label>
+			<span>Endpoint</span>
+			<input data-socket-endpoint type="text" value="/ws">
+		</label>
+		<div class="stream-actions">
+			<button type="button" class="button primary" data-socket-connect>Connect</button>
+			<button type="button" class="button" data-socket-disconnect disabled>Disconnect</button>
+			<button type="button" class="button" data-socket-reset>Reset</button>
+		</div>
+	</div>
+
+	<div class="socket-notification-controls" aria-label="Notification triggers">
+		<span>Trigger fake notification</span>
+		<div class="stream-actions">
+			<button type="button" class="button" data-socket-notify="import-complete" disabled>Import Complete</button>
+			<button type="button" class="button" data-socket-notify="export-ready" disabled>Export Ready</button>
+			<button type="button" class="button" data-socket-notify="warning-detected" disabled>Warning Detected</button>
+		</div>
+	</div>
+
+	<div class="socket-chat-controls" aria-label="Chat room controls">
+		<label>
+			<span>Display Name</span>
+			<input data-chat-name type="text" value="Presenter">
+		</label>
+		<label>
+			<span>Room</span>
+			<input data-chat-room type="text" value="audit-room">
+		</label>
+		<button type="button" class="button primary" data-chat-join disabled>Join Room</button>
+	</div>
+
+	<div class="stream-stats" aria-label="SocketBox connection state">
+		<div>
+			<span>Status</span>
+			<strong data-socket-status>Ready</strong>
+		</div>
+		<div>
+			<span>Opened</span>
+			<strong data-socket-opened>0</strong>
+		</div>
+		<div>
+			<span>Closed</span>
+			<strong data-socket-closed>0</strong>
+		</div>
+	</div>
+
+	<div class="socket-output-grid">
+		<div class="stream-output socket-chat-panel">
+			<div class="stream-output-heading">
+				<h2>Room Chat</h2>
+				<code data-chat-room-label>Not joined</code>
+			</div>
+			<ol class="stream-row-list socket-chat-list" data-chat-messages></ol>
+			<form class="socket-chat-form" data-chat-form>
+				<input data-chat-message type="text" placeholder="Message the room" disabled>
+				<button type="submit" class="button primary" data-chat-send disabled>Send</button>
+			</form>
+		</div>
+
+		<div class="stream-output">
+			<div class="stream-output-heading">
+				<h2>Notification Log</h2>
+				<code>/api/socket/notifications/:kind</code>
+			</div>
+			<ol class="stream-row-list socket-notification-list" data-socket-notifications></ol>
+		</div>
+
+		<div class="stream-output">
+			<div class="stream-output-heading">
+				<h2>Connection Log</h2>
+				<code>/ws</code>
+			</div>
+			<ol class="stream-row-list socket-event-list" data-socket-events></ol>
+		</div>
+	</div>
+
+	<div class="socket-toast-region" data-socket-toasts aria-live="polite" aria-label="Live notifications"></div>
+</section>
+
+<section class="details-grid">
+	<div class="detail-panel">
+		<h2>Browser side</h2>
+		<p>Uses the browser <code>WebSocket</code> API to receive notifications and exchange room-scoped chat messages through SocketBox.</p>
+	</div>
+
+	<div class="detail-panel">
+		<h2>When to use it</h2>
+		<p>#encodeForHTML( prc.demo.useWhen )#</p>
+	</div>
+
+	<div class="detail-panel">
+		<h2>Use another tool when</h2>
+		<p>#encodeForHTML( prc.demo.useAnother )#</p>
+	</div>
+
+	<div class="detail-panel">
+		<h2>Production notes</h2>
+		<ul class="checklist">
+			<bx:loop array="#prc.demo.nextSteps#" item="step">
+				<li>#encodeForHTML( step )#</li>
+			</bx:loop>
+		</ul>
+	</div>
+</section>
+
+<script src="includes/js/socket-demo.js"></script>
+</bx:output>
